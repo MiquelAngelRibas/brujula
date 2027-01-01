@@ -42,6 +42,7 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.miquel.brujula.ACTION_REFRESH" />
                 <action android:name="com.miquel.brujula.ACTION_OPEN_TARGET" />
+                <action android:name="com.miquel.brujula.ACTION_TOGGLE_AGENDA_MODE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

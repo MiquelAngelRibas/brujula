@@ -18,6 +18,7 @@ public class AgendaWidgetService extends RemoteViewsService {
     private static class AgendaRemoteViewsFactory implements RemoteViewsFactory {
         private final Context context;
         private List<AgendaItem> items = new ArrayList<>();
+        private boolean isDark = true;
 
         AgendaRemoteViewsFactory(Context context) {
             this.context = context;
@@ -34,6 +35,7 @@ public class AgendaWidgetService extends RemoteViewsService {
         }
 
         private void reload() {
+            isDark = BrujulaPrefs.isDarkActive(context);
             BrujulaRepository.Snapshot snap = BrujulaRepository.loadCached(context);
             items = snap.agenda != null ? snap.agenda : new ArrayList<>();
         }
@@ -53,7 +55,8 @@ public class AgendaWidgetService extends RemoteViewsService {
             if (position < 0 || position >= items.size()) return null;
             AgendaItem item = items.get(position);
 
-            RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_agenda_item);
+            int layoutRes = isDark ? R.layout.widget_agenda_item : R.layout.widget_agenda_item_light;
+            RemoteViews rv = new RemoteViews(context.getPackageName(), layoutRes);
             rv.setTextViewText(R.id.tv_item_meta, item.meta);
             rv.setTextViewText(R.id.tv_item_title, item.title);
 
@@ -89,7 +92,7 @@ public class AgendaWidgetService extends RemoteViewsService {
 
         @Override
         public int getViewTypeCount() {
-            return 1;
+            return 2;
         }
 
         @Override

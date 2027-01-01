@@ -21,19 +21,34 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public class BrujulaRepository {
 
     private static final String PREFS_NAME = "brujula_cache";
     private static final String KEY_SNAPSHOT = "snapshot_json";
+
+    public static class CalendarInfo {
+        public final String id;
+        public final String displayName;
+        public final String accountName;
+
+        public CalendarInfo(String id, String displayName, String accountName) {
+            this.id = id;
+            this.displayName = displayName;
+            this.accountName = accountName;
+        }
+    }
 
     public static class Snapshot {
         public String dateLabel;
@@ -42,6 +57,7 @@ public class BrujulaRepository {
         public String academiaSubtitle;
         public String hogarSubtitle;
         public String briefing;
+        public String agendaMode;
         public List<AgendaItem> agenda = new ArrayList<>();
     }
 
@@ -55,7 +71,8 @@ public class BrujulaRepository {
             s.saludSubtitle = "Garmin · Nutrición · 5 Pilares";
             s.academiaSubtitle = "UNED AEF · MB-820";
             s.hogarSubtitle = "Finanzas · Vencimientos";
-            s.briefing = "Pulsa Sincronizar para cargar tus datos de hoy.";
+            s.briefing = "Pulsa Sincronizar para cargar tus datos.";
+            s.agendaMode = BrujulaPrefs.getAgendaMode(context);
             return s;
         }
         try {
@@ -67,6 +84,7 @@ public class BrujulaRepository {
             s.academiaSubtitle = obj.optString("academiaSubtitle", "UNED AEF · MB-820");
             s.hogarSubtitle = obj.optString("hogarSubtitle", "Finanzas · Vencimientos");
             s.briefing = obj.optString("briefing", "");
+            s.agendaMode = obj.optString("agendaMode", BrujulaPrefs.getAgendaMode(context));
             JSONArray arr = obj.optJSONArray("agenda");
             if (arr != null) {
                 for (int i = 0; i < arr.length(); i++) {
@@ -80,6 +98,7 @@ public class BrujulaRepository {
             s.saludSubtitle = "Garmin · Nutrición · 5 Pilares";
             s.academiaSubtitle = "UNED AEF · MB-820";
             s.hogarSubtitle = "Finanzas · Vencimientos";
+            s.agendaMode = BrujulaPrefs.getAgendaMode(context);
             return s;
         }
     }
@@ -92,6 +111,7 @@ public class BrujulaRepository {
             obj.put("academiaSubtitle", s.academiaSubtitle);
             obj.put("hogarSubtitle", s.hogarSubtitle);
             obj.put("briefing", s.briefing);
+            obj.put("agendaMode", s.agendaMode);
             JSONArray arr = new JSONArray();
             for (AgendaItem item : s.agenda) {
                 arr.put(item.toJson());
@@ -108,21 +128,28 @@ public class BrujulaRepository {
     public static Snapshot refreshAll(Context context) {
         Snapshot s = new Snapshot();
         Date now = new Date();
+        boolean weekMode = BrujulaPrefs.isWeekMode(context);
+        int rangeDays = weekMode ? 7 : 1;
+
         s.dateLabel = formatSpanishDate(now);
         s.syncTime = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(now);
+        s.agendaMode = weekMode ? BrujulaPrefs.AGENDA_WEEK : BrujulaPrefs.AGENDA_TODAY;
         s.saludSubtitle = "Garmin · Nutrición · 5 Pilares";
         s.academiaSubtitle = "UNED AEF · MB-820";
         s.hogarSubtitle = "Finanzas · Vencimientos";
 
-        String todayIso = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now);
-        int todayMonZero = getMondayZeroDayOfWeek();
+        SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        String todayIso = isoFmt.format(now);
+        Calendar endCal = Calendar.getInstance();
+        endCal.add(Calendar.DAY_OF_YEAR, rangeDays - 1);
+        String endIso = isoFmt.format(endCal.getTime());
 
         int garminCount = 0;
         int estudioCount = 0;
         int calendarCount = 0;
         int hogarCount = 0;
 
-        // 1. Salud 360: Garmin diario + actividades + plan opcional
+        // 1. Salud 360: Garmin diario + plan + actividades
         try {
             JSONArray diario = supabaseGet("/rest/v1/salud_garmin_diario?order=fecha.desc&limit=1");
             if (diario != null && diario.length() > 0) {
@@ -142,20 +169,23 @@ public class BrujulaRepository {
                 }
             }
 
-            // Plan de entreno programado para hoy (tabla opcional salud_garmin_plan)
-            JSONArray plan = supabaseGet("/rest/v1/salud_garmin_plan?fecha=eq." + todayIso + "&order=hora.asc");
+            // Plan de entreno programado (hoy o próximos 7 días)
+            JSONArray plan = supabaseGet(
+                    "/rest/v1/salud_garmin_plan?fecha=gte." + todayIso + "&fecha=lte." + endIso + "&order=fecha.asc,hora.asc");
             if (plan != null) {
                 for (int i = 0; i < plan.length(); i++) {
                     JSONObject p = plan.getJSONObject(i);
-                    String hora = p.optString("hora", "Hoy");
+                    String fecha = p.optString("fecha", todayIso);
+                    String hora = p.optString("hora", "07:30");
                     if (hora.length() > 5) hora = hora.substring(0, 5);
                     String titulo = p.optString("titulo", "Entreno programado");
+                    String dayPrefix = buildShortDayPrefix(todayIso, fecha, weekMode);
                     s.agenda.add(new AgendaItem(
                             AgendaItem.CAT_GARMIN,
-                            hora + " · Garmin Coach",
+                            dayPrefix + hora + " · Garmin Coach",
                             titulo,
                             BrujulaConfig.TARGET_SALUD,
-                            hora.matches("\\d\\d:\\d\\d") ? hora : "07:00"
+                            fecha + "_" + (hora.matches("\\d\\d:\\d\\d") ? hora : "07:00")
                     ));
                     garminCount++;
                 }
@@ -171,12 +201,13 @@ public class BrujulaRepository {
                     String titulo = a.optString("titulo", "Entreno Garmin");
                     double mins = a.optDouble("duracion_min", 0);
                     String suffix = mins > 0 ? " (" + Math.round(mins) + " min)" : "";
+                    String dayPrefix = weekMode ? "Hoy · " : "";
                     s.agenda.add(new AgendaItem(
                             AgendaItem.CAT_GARMIN,
-                            hora + " · Garmin ✓",
+                            dayPrefix + hora + " · Garmin ✓",
                             titulo + suffix,
                             BrujulaConfig.TARGET_SALUD,
-                            hora.matches("\\d\\d:\\d\\d") ? hora : "07:30"
+                            todayIso + "_" + (hora.matches("\\d\\d:\\d\\d") ? hora : "07:30")
                     ));
                     garminCount++;
                 }
@@ -184,45 +215,58 @@ public class BrujulaRepository {
         } catch (Exception ignored) {
         }
 
-        // 2. Academia 360: sesiones activas de hoy en mi-estudio
+        // 2. Academia 360: sesiones activas de hoy o próximos 7 días
         try {
             JSONArray sesiones = supabaseGet(
-                    "/rest/v1/estudios_sesiones?fecha_inicio=lte." + todayIso
+                    "/rest/v1/estudios_sesiones?fecha_inicio=lte." + endIso
                             + "&fecha_fin=gte." + todayIso + "&order=orden.asc");
             List<String> todayTags = new ArrayList<>();
             if (sesiones != null) {
-                for (int i = 0; i < sesiones.length(); i++) {
-                    JSONObject ses = sesiones.getJSONObject(i);
-                    JSONArray dias = ses.optJSONArray("dias_semana");
-                    boolean matchesToday = (dias == null || dias.length() == 0);
-                    if (!matchesToday) {
-                        for (int j = 0; j < dias.length(); j++) {
-                            if (dias.optInt(j, -1) == todayMonZero) {
-                                matchesToday = true;
-                                break;
+                for (int dayOffset = 0; dayOffset < rangeDays; dayOffset++) {
+                    Calendar dc = Calendar.getInstance();
+                    dc.add(Calendar.DAY_OF_YEAR, dayOffset);
+                    String dayIso = isoFmt.format(dc.getTime());
+                    int dayMonZero = getMondayZeroDayOfWeek(dc);
+
+                    for (int i = 0; i < sesiones.length(); i++) {
+                        JSONObject ses = sesiones.getJSONObject(i);
+                        String fIni = ses.optString("fecha_inicio", "");
+                        String fFin = ses.optString("fecha_fin", "");
+                        if (dayIso.compareTo(fIni) < 0 || dayIso.compareTo(fFin) > 0) continue;
+
+                        JSONArray dias = ses.optJSONArray("dias_semana");
+                        boolean matchesDay = (dias == null || dias.length() == 0);
+                        if (!matchesDay) {
+                            for (int j = 0; j < dias.length(); j++) {
+                                if (dias.optInt(j, -1) == dayMonZero) {
+                                    matchesDay = true;
+                                    break;
+                                }
                             }
                         }
-                    }
-                    if (matchesToday) {
-                        String curso = ses.optString("curso_id", "").toUpperCase(Locale.ROOT);
-                        String etiqueta = ses.optString("etiqueta", "");
-                        String titulo = ses.optString("titulo", "Sesión de estudio");
-                        if (!etiqueta.isEmpty()) todayTags.add(etiqueta);
-                        s.agenda.add(new AgendaItem(
-                                AgendaItem.CAT_ESTUDIO,
-                                "Hoy · " + (curso.isEmpty() ? "Estudio" : curso),
-                                titulo,
-                                BrujulaConfig.TARGET_ACADEMIA,
-                                "18:00"
-                        ));
-                        estudioCount++;
+                        if (matchesDay) {
+                            String curso = ses.optString("curso_id", "").toUpperCase(Locale.ROOT);
+                            String etiqueta = ses.optString("etiqueta", "");
+                            String titulo = ses.optString("titulo", "Sesión de estudio");
+                            if (dayOffset == 0 && !etiqueta.isEmpty()) todayTags.add(etiqueta);
+                            String dayLabel = (dayOffset == 0)
+                                    ? "Hoy"
+                                    : formatShortWeekday(dc.getTime());
+                            s.agenda.add(new AgendaItem(
+                                    AgendaItem.CAT_ESTUDIO,
+                                    dayLabel + " · " + (curso.isEmpty() ? "Estudio" : curso),
+                                    titulo,
+                                    BrujulaConfig.TARGET_ACADEMIA,
+                                    dayIso + "_18:00"
+                            ));
+                            estudioCount++;
+                        }
                     }
                 }
             }
             if (!todayTags.isEmpty()) {
                 s.academiaSubtitle = "Hoy: " + join(todayTags, " · ");
             } else {
-                // Buscar próximo bloque si hoy es descanso
                 JSONArray nextSes = supabaseGet(
                         "/rest/v1/estudios_sesiones?fecha_fin=gte." + todayIso + "&order=fecha_inicio.asc&limit=1");
                 if (nextSes != null && nextSes.length() > 0) {
@@ -233,18 +277,18 @@ public class BrujulaRepository {
         } catch (Exception ignored) {
         }
 
-        // 3. Google Calendar nativo del teléfono (eventos de hoy)
+        // 3. Google Calendar nativo del teléfono (con filtro de calendarios + deduplicación)
         if (hasCalendarPermission(context)) {
-            List<AgendaItem> calItems = readTodayCalendarEvents(context);
+            List<AgendaItem> calItems = readCalendarEvents(context, rangeDays, weekMode, todayIso);
             s.agenda.addAll(calItems);
             calendarCount = calItems.size();
         } else {
             s.agenda.add(new AgendaItem(
                     AgendaItem.CAT_CALENDAR,
                     "Google Calendar",
-                    "Pulsa aquí para activar tus citas de hoy",
+                    "Pulsa aquí para activar tus citas",
                     BrujulaConfig.TARGET_RESUMEN,
-                    "08:00"
+                    todayIso + "_08:00"
             ));
         }
 
@@ -252,11 +296,11 @@ public class BrujulaRepository {
         try {
             Calendar calLimit = Calendar.getInstance();
             calLimit.add(Calendar.DAY_OF_YEAR, 14);
-            String limitIso = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calLimit.getTime());
+            String limitIso = isoFmt.format(calLimit.getTime());
 
             JSONArray vencs = supabaseGet(
                     "/rest/v1/hogar_vencimientos?completado=eq.false&fecha_vencimiento=lte."
-                            + limitIso + "&order=fecha_vencimiento.asc&limit=5");
+                            + limitIso + "&order=fecha_vencimiento.asc&limit=6");
             if (vencs != null && vencs.length() > 0) {
                 for (int i = 0; i < vencs.length(); i++) {
                     JSONObject v = vencs.getJSONObject(i);
@@ -269,7 +313,7 @@ public class BrujulaRepository {
                             badge + " · " + cat,
                             titulo,
                             BrujulaConfig.TARGET_HOGAR,
-                            "20:00"
+                            fecha + "_20:00"
                     ));
                     hogarCount++;
                 }
@@ -280,7 +324,7 @@ public class BrujulaRepository {
         } catch (Exception ignored) {
         }
 
-        // Ordenar agenda del día por hora/prioridad
+        // Ordenar agenda cronológicamente
         Collections.sort(s.agenda, new Comparator<AgendaItem>() {
             @Override
             public int compare(AgendaItem a, AgendaItem b) {
@@ -289,18 +333,49 @@ public class BrujulaRepository {
         });
 
         // Construir briefing compacto
+        String scope = weekMode ? "próximos 7 días" : "hoy";
         StringBuilder br = new StringBuilder();
         br.append("• Salud 360: ").append(s.saludSubtitle);
         if (garminCount > 0) br.append(" (").append(garminCount).append(" entreno)");
-        br.append("\n• Academia 360: ").append(estudioCount > 0 ? s.academiaSubtitle : "Día libre / repaso opcional");
+        br.append("\n• Academia 360: ").append(estudioCount > 0 ? estudioCount + " sesión(es) en " + scope : "Sin sesiones obligatorias");
         br.append("\n• Calendar: ").append(hasCalendarPermission(context)
-                ? (calendarCount == 0 ? "Sin citas hoy" : calendarCount + " evento(s) hoy")
+                ? (calendarCount == 0 ? "Sin citas en " + scope : calendarCount + " evento(s) en " + scope)
                 : "Pendiente activar permiso");
         br.append("\n• Hogar 360: ").append(hogarCount == 0 ? "Sin vencimientos próximos" : hogarCount + " aviso(s) en los próximos 14 días");
         s.briefing = br.toString();
 
         saveCache(context, s);
         return s;
+    }
+
+    public static List<CalendarInfo> listDeviceCalendars(Context context) {
+        List<CalendarInfo> result = new ArrayList<>();
+        if (!hasCalendarPermission(context)) return result;
+
+        String[] projection = new String[]{
+                CalendarContract.Calendars._ID,
+                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Calendars.ACCOUNT_NAME
+        };
+        try (Cursor c = context.getContentResolver().query(
+                CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                CalendarContract.Calendars.VISIBLE + " = 1",
+                null,
+                CalendarContract.Calendars.ACCOUNT_NAME + " ASC")) {
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String id = String.valueOf(c.getLong(0));
+                    String name = c.getString(1);
+                    String account = c.getString(2);
+                    if (name == null) name = "Calendario " + id;
+                    if (account == null) account = "";
+                    result.add(new CalendarInfo(id, name, account));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return result;
     }
 
     public static boolean addHogarVencimiento(String titulo, String fechaIso, String categoria) {
@@ -339,8 +414,12 @@ public class BrujulaRepository {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    private static List<AgendaItem> readTodayCalendarEvents(Context context) {
+    private static List<AgendaItem> readCalendarEvents(
+            Context context, int rangeDays, boolean weekMode, String todayIso) {
         List<AgendaItem> list = new ArrayList<>();
+        Set<String> excludedIds = BrujulaPrefs.getExcludedCalendarIds(context);
+        Set<String> seenDedupKeys = new HashSet<>();
+
         Calendar start = Calendar.getInstance();
         start.set(Calendar.HOUR_OF_DAY, 0);
         start.set(Calendar.MINUTE, 0);
@@ -348,7 +427,7 @@ public class BrujulaRepository {
         start.set(Calendar.MILLISECOND, 0);
 
         Calendar end = (Calendar) start.clone();
-        end.add(Calendar.DAY_OF_YEAR, 1);
+        end.add(Calendar.DAY_OF_YEAR, rangeDays);
 
         Uri.Builder builder = CalendarContract.Instances.CONTENT_URI.buildUpon();
         ContentUris.appendId(builder, start.getTimeInMillis());
@@ -357,7 +436,8 @@ public class BrujulaRepository {
         String[] projection = new String[]{
                 CalendarContract.Instances.TITLE,
                 CalendarContract.Instances.BEGIN,
-                CalendarContract.Instances.ALL_DAY
+                CalendarContract.Instances.ALL_DAY,
+                CalendarContract.Instances.CALENDAR_ID
         };
 
         try (Cursor cursor = context.getContentResolver().query(
@@ -368,26 +448,49 @@ public class BrujulaRepository {
                 CalendarContract.Instances.BEGIN + " ASC")) {
             if (cursor != null) {
                 SimpleDateFormat hhmm = new SimpleDateFormat("HH:mm", Locale.getDefault());
+                SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+
                 while (cursor.moveToNext()) {
                     String title = cursor.getString(0);
                     long beginMs = cursor.getLong(1);
                     int allDay = cursor.getInt(2);
+                    String calId = String.valueOf(cursor.getLong(3));
+
+                    if (excludedIds.contains(calId)) continue;
                     if (title == null || title.trim().isEmpty()) continue;
 
-                    String timeLabel = (allDay == 1) ? "Todo el día" : hhmm.format(new Date(beginMs));
-                    String sortKey = (allDay == 1) ? "06:00" : timeLabel;
+                    String cleanTitle = title.trim();
+                    Date eventDate = new Date(beginMs);
+                    String eventIso = isoFmt.format(eventDate);
+                    // Evitar eventos "todo el día" de ayer por desfase UTC
+                    if (eventIso.compareTo(todayIso) < 0) eventIso = todayIso;
+
+                    String timeLabel = (allDay == 1) ? "Todo el día" : hhmm.format(eventDate);
+                    String sortTime = (allDay == 1) ? "06:00" : timeLabel;
+
+                    // Deduplicación inteligente (ej. "Año Nuevo" en Google + Samsung + Festivos)
+                    String dedupKey = eventIso + "|" + sortTime + "|" + normalizeTitle(cleanTitle);
+                    if (!seenDedupKeys.add(dedupKey)) continue;
+
+                    String dayPrefix = buildShortDayPrefix(todayIso, eventIso, weekMode);
                     list.add(new AgendaItem(
                             AgendaItem.CAT_CALENDAR,
-                            timeLabel + " · Calendar",
-                            title.trim(),
+                            dayPrefix + timeLabel + " · Calendar",
+                            cleanTitle,
                             BrujulaConfig.TARGET_CALENDAR,
-                            sortKey
+                            eventIso + "_" + sortTime
                     ));
                 }
             }
         } catch (Exception ignored) {
         }
         return list;
+    }
+
+    private static String normalizeTitle(String title) {
+        String n = Normalizer.normalize(title.toLowerCase(Locale.ROOT), Normalizer.Form.NFD);
+        n = n.replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return n.replaceAll("[^a-z0-9]+", " ").trim();
     }
 
     private static JSONArray supabaseGet(String pathAndQuery) {
@@ -428,8 +531,26 @@ public class BrujulaRepository {
         return Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
     }
 
-    private static int getMondayZeroDayOfWeek() {
-        int dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK); // Sun=1, Mon=2 .. Sat=7
+    private static String formatShortWeekday(Date date) {
+        SimpleDateFormat sdf = new SimpleDateFormat("EEE d", new Locale("es", "ES"));
+        String raw = sdf.format(date).replace(".", "");
+        if (raw.isEmpty()) return raw;
+        return Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
+    }
+
+    private static String buildShortDayPrefix(String todayIso, String eventIso, boolean weekMode) {
+        if (!weekMode) return "";
+        if (todayIso.equals(eventIso)) return "Hoy · ";
+        try {
+            Date d = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(eventIso);
+            if (d != null) return formatShortWeekday(d) + " · ";
+        } catch (Exception ignored) {
+        }
+        return eventIso + " · ";
+    }
+
+    private static int getMondayZeroDayOfWeek(Calendar c) {
+        int dow = c.get(Calendar.DAY_OF_WEEK);
         return (dow == Calendar.SUNDAY) ? 6 : (dow - 2);
     }
 

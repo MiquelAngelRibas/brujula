@@ -5,14 +5,14 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingTop="8dp"
-    android:paddingBottom="8dp">
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
 
     <ImageView
         android:id="@+id/iv_bar"
-        android:layout_width="3.5dp"
-        android:layout_height="34dp"
-        android:layout_marginEnd="11dp"
+        android:layout_width="4dp"
+        android:layout_height="42dp"
+        android:layout_marginEnd="12dp"
         android:contentDescription="Color categoría"
         android:src="@drawable/bar_blue" />
 
@@ -30,7 +30,7 @@
             android:maxLines="1"
             android:text="07:30 · Garmin"
             android:textColor="#94A3B8"
-            android:textSize="11sp" />
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/tv_item_title"
@@ -40,7 +40,7 @@
             android:maxLines="2"
             android:text="Entreno"
             android:textColor="#F1F5F9"
-            android:textSize="13sp"
+            android:textSize="15.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
