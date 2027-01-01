@@ -96,6 +96,9 @@ public class BrujulaWidgetProvider extends AppWidgetProvider {
         RemoteViews views = new RemoteViews(context.getPackageName(), layoutRes);
 
         views.setTextViewText(R.id.tv_date, snap.dateLabel);
+        views.setTextViewText(R.id.btn_snacks, BrujulaConfig.getChipLabel(context, "salud", "Snacks →"));
+        views.setTextViewText(R.id.btn_biblioteca, BrujulaConfig.getChipLabel(context, "academia", "Biblioteca →"));
+        views.setTextViewText(R.id.btn_agua, BrujulaConfig.getChipLabel(context, "hogar", "Agua →"));
         views.setTextViewText(R.id.tv_salud_sub, snap.saludSubtitle);
         views.setTextViewText(R.id.tv_academia_sub, snap.academiaSubtitle);
         views.setTextViewText(R.id.tv_hogar_sub, snap.hogarSubtitle);

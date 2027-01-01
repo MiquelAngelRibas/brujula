@@ -16,33 +16,51 @@ public final class LauncherHelper {
         switch (target) {
             case BrujulaConfig.TARGET_SALUD:
                 if (!tryLaunchPackages(context, BrujulaConfig.PKG_SALUD_CANDIDATES)) {
-                    openUrl(context, BrujulaConfig.URL_SALUD);
+                    openUrl(context, BrujulaConfig.getRemoteUrl(context, "salud", "url", BrujulaConfig.URL_SALUD));
                 }
                 break;
 
             case BrujulaConfig.TARGET_SNACKS:
-                openUrl(context, BrujulaConfig.URL_SNACKS);
+                openUrl(context, BrujulaConfig.getRemoteUrl(context, "salud", "chipUrl", BrujulaConfig.URL_SNACKS));
                 break;
 
             case BrujulaConfig.TARGET_ACADEMIA:
-                openUrl(context, BrujulaConfig.URL_ACADEMIA);
+                openUrl(context, BrujulaConfig.getRemoteUrl(context, "academia", "url", BrujulaConfig.URL_ACADEMIA));
                 break;
 
             case BrujulaConfig.TARGET_BIBLIOTECA:
                 if (!tryLaunchPackages(context, new String[]{BrujulaConfig.PKG_BIBLIOTECA})) {
-                    openUrl(context, BrujulaConfig.URL_BIBLIOTECA);
+                    openUrl(context, BrujulaConfig.getRemoteUrl(context, "academia", "chipUrl", BrujulaConfig.URL_BIBLIOTECA));
                 }
                 break;
+
+            case BrujulaConfig.TARGET_HOGAR: {
+                String url = BrujulaConfig.getRemoteUrl(context, "hogar", "url", BrujulaConfig.HUB_URL + "#hogar");
+                if (url.startsWith(BrujulaConfig.HUB_URL) || url.startsWith("#")) {
+                    openMainApp(context, "hogar");
+                } else {
+                    openUrl(context, url);
+                }
+                break;
+            }
+
+            case BrujulaConfig.TARGET_AGUA: {
+                String url = BrujulaConfig.getRemoteUrl(context, "hogar", "chipUrl", BrujulaConfig.HUB_URL + "#agua");
+                if (url.startsWith(BrujulaConfig.HUB_URL) || url.startsWith("#")) {
+                    openMainApp(context, "agua");
+                } else {
+                    openUrl(context, url);
+                }
+                break;
+            }
 
             case BrujulaConfig.TARGET_CALENDAR:
                 openAndroidCalendar(context);
                 break;
 
-            case BrujulaConfig.TARGET_HOGAR:
-            case BrujulaConfig.TARGET_AGUA:
             case BrujulaConfig.TARGET_RESUMEN:
             default:
-                openMainApp(context, target);
+                openMainApp(context, "");
                 break;
         }
     }
@@ -81,7 +99,7 @@ public final class LauncherHelper {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(i);
         } catch (Exception e) {
-            openMainApp(context, BrujulaConfig.TARGET_RESUMEN);
+            openMainApp(context, "");
         }
     }
 

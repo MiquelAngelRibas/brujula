@@ -125,7 +125,36 @@ public class BrujulaRepository {
         }
     }
 
+    public static String getCachedSnapshotJson(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString(KEY_SNAPSHOT, null);
+        return raw != null ? raw : "{}";
+    }
+
+    private static void fetchRemoteWidgetConfig(Context context) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(BrujulaConfig.WIDGET_CONFIG_URL + "?t=" + System.currentTimeMillis());
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(5000);
+            if (conn.getResponseCode() >= 200 && conn.getResponseCode() < 300) {
+                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                br.close();
+                BrujulaConfig.saveRemoteConfig(context, sb.toString());
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
     public static Snapshot refreshAll(Context context) {
+        fetchRemoteWidgetConfig(context);
         Snapshot s = new Snapshot();
         Date now = new Date();
         boolean weekMode = BrujulaPrefs.isWeekMode(context);

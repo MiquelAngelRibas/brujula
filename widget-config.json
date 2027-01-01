@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "pillars": {
+    "salud": {
+      "title": "Salud 360",
+      "url": "https://miquelangelribas.github.io/salud-miquel-android/",
+      "chipLabel": "Snacks →",
+      "chipUrl": "https://miquelangelribas.github.io/Movement_Snacks/"
+    },
+    "academia": {
+      "title": "Academia 360",
+      "url": "https://miquelangelribas.github.io/mi-estudio/",
+      "chipLabel": "Biblioteca →",
+      "chipUrl": "https://miquelangelribas.github.io/mi-biblioteca/"
+    },
+    "hogar": {
+      "title": "Hogar 360",
+      "url": "https://miquelangelribas.github.io/brujula/#hogar",
+      "chipLabel": "Agua →",
+      "chipUrl": "https://miquelangelribas.github.io/brujula/#agua"
+    }
+  }
+}

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Brújula · Panel 360</title>
+  <style>
+    :root {
+      --bg: #0f141b;
+      --surface: rgba(255, 255, 255, 0.06);
+      --surface-border: rgba(255, 255, 255, 0.12);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --pill-bg: rgba(255, 255, 255, 0.12);
+      --pill-border: rgba(255, 255, 255, 0.18);
+      --salud-bg: rgba(16, 185, 129, 0.16);
+      --salud-border: rgba(16, 185, 129, 0.35);
+      --salud-sub: #b8d8cc;
+      --acad-bg: rgba(139, 92, 246, 0.16);
+      --acad-border: rgba(139, 92, 246, 0.35);
+      --acad-sub: #d0c4f5;
+      --hogar-bg: rgba(245, 158, 11, 0.16);
+      --hogar-border: rgba(245, 158, 11, 0.35);
+      --hogar-sub: #ead7b7;
+    }
+
+    body.light {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-border: rgba(15, 23, 42, 0.12);
+      --text: #0f172a;
+      --muted: #475569;
+      --pill-bg: rgba(255, 255, 255, 0.9);
+      --pill-border: rgba(15, 23, 42, 0.15);
+      --salud-bg: #e6f7f1;
+      --salud-border: rgba(16, 185, 129, 0.4);
+      --salud-sub: #047857;
+      --acad-bg: #f1ecfe;
+      --acad-border: rgba(139, 92, 246, 0.4);
+      --acad-sub: #6d28d9;
+      --hogar-bg: #fef5e4;
+      --hogar-border: rgba(245, 158, 11, 0.45);
+      --hogar-sub: #b45309;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 18px 16px 40px;
+      max-width: 640px;
+      margin-inline: auto;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .brand {
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .date-title {
+      font-size: 24px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .controls .pill { width: 100%; padding: 9px 8px; font-size: 12.5px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 18px;
+      padding: 15px;
+      margin-bottom: 14px;
+    }
+    .section-label {
+      font-size: 11.5px;
+      letter-spacing: 0.13em;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin: 18px 0 9px;
+    }
+
+    .briefing-text {
+      margin: 8px 0 0;
+      line-height: 1.5;
+      font-size: 14.5px;
+      white-space: pre-line;
+    }
+
+    .pillar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 11px;
+      cursor: pointer;
+    }
+    .pillar.salud { background: var(--salud-bg); border: 1px solid var(--salud-border); }
+    .pillar.academia { background: var(--acad-bg); border: 1px solid var(--acad-border); }
+    .pillar.hogar { background: var(--hogar-bg); border: 1px solid var(--hogar-border); }
+
+    .pillar-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .pillar-body { flex: 1; min-width: 0; }
+    .pillar-title { font-size: 18px; font-weight: 800; }
+    .pillar-sub {
+      font-size: 13.5px;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .pillar.salud .pillar-sub { color: var(--salud-sub); }
+    .pillar.academia .pillar-sub { color: var(--acad-sub); }
+    .pillar.hogar .pillar-sub { color: var(--hogar-sub); }
+
+    .agenda-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 4px;
+      border-bottom: 1px solid var(--surface-border);
+      cursor: pointer;
+    }
+    .agenda-row:last-child { border-bottom: none; }
+    .bar {
+      width: 4px;
+      height: 40px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .bar.garmin { background: #22c55e; }
+    .bar.calendar { background: #3b82f6; }
+    .bar.estudio { background: #a855f7; }
+    .bar.hogar { background: #f59e0b; }
+    .agenda-meta { font-size: 12.5px; color: var(--muted); }
+    .agenda-title { font-size: 15.5px; font-weight: 700; margin-top: 2px; }
+
+    .form-grid {
+      display: grid;
+      gap: 9px;
+      margin-top: 10px;
+    }
+    input, select {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--surface-border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14.5px;
+    }
+    .hogar-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--surface-border);
+    }
+    .hogar-item:last-child { border-bottom: none; }
+    .btn-primary {
+      background: #f59e0b;
+      color: #0f172a;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .banner.visible { display: flex; }
+    .muted-note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="brand">Brújula · Panel 360</div>
+      <div class="date-title" id="dateTitle">Hoy</div>
+    </div>
+    <button class="pill" id="btnSync">↻ Sync</button>
+  </div>
+
+  <div class="controls">
+    <button class="pill" id="btnTheme">Tema: Auto</button>
+    <button class="pill" id="btnAgendaMode">Agenda: Hoy</button>
+    <button class="pill" id="btnCalendars">Calendarios</button>
+  </div>
+
+  <div class="card banner" id="calendarBanner">
+    <div>
+      <div style="font-weight:700;font-size:15px;">Conectar Google Calendar</div>
+      <div class="muted-note">Activa el permiso para ver y filtrar tus citas</div>
+    </div>
+    <button class="pill" id="btnGrantCal">Activar</button>
+  </div>
+
+  <div class="card">
+    <div class="brand">✦ Resumen del día</div>
+    <div class="briefing-text" id="briefingText">Cargando tu panel 360...</div>
+  </div>
+
+  <div class="section-label">Tus 3 Pilares</div>
+
+  <div class="pillar salud" id="pillarSalud">
+    <div class="pillar-icon">💚</div>
+    <div class="pillar-body">
+      <div class="pillar-title" id="titleSalud">Salud 360</div>
+      <div class="pillar-sub" id="subSalud">Garmin · Nutrición · 5 Pilares</div>
+    </div>
+    <button class="pill" id="chipSnacks">Snacks →</button>
+  </div>
+
+  <div class="pillar academia" id="pillarAcademia">
+    <div class="pillar-icon">📚</div>
+    <div class="pillar-body">
+      <div class="pillar-title" id="titleAcademia">Academia 360</div>
+      <div class="pillar-sub" id="subAcademia">UNED AEF · MB-820</div>
+    </div>
+    <button class="pill" id="chipBiblioteca">Biblioteca →</button>
+  </div>
+
+  <div class="pillar hogar" id="pillarHogar">
+    <div class="pillar-icon">🧭</div>
+    <div class="pillar-body">
+      <div class="pillar-title" id="titleHogar">Hogar 360</div>
+      <div class="pillar-sub" id="subHogar">Finanzas · Vencimientos</div>
+    </div>
+    <button class="pill" id="chipAgua">Agua →</button>
+  </div>
+
+  <div class="section-label" id="agendaLabel">Agenda unificada de hoy</div>
+  <div class="card" id="agendaContainer"></div>
+
+  <div class="section-label" id="hogarSection">Hogar 360 · Vencimientos y Suscripciones</div>
+  <div class="card">
+    <div id="hogarList"><div class="muted-note">Cargando avisos...</div></div>
+    <div class="form-grid" style="margin-top:14px;">
+      <input type="text" id="inpTitulo" placeholder="Ej: Renovar seguro coche / Lectura agua" />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <input type="date" id="inpFecha" />
+        <select id="inpCat">
+          <option value="Suscripción">Suscripción</option>
+          <option value="Finanzas">Finanzas</option>
+          <option value="Agua">Agua</option>
+          <option value="Hogar">Hogar</option>
+        </select>
+      </div>
+      <button class="btn-primary" id="btnAddVenc">+ Guardar aviso en la nube</button>
+    </div>
+    <div class="muted-note" id="aguaAnchor" style="margin-top:12px;">
+      Finanzas 2026 y Contador de Agua se conectarán aquí en la Fase 2 (sin reinstalar la APK).
+    </div>
+  </div>
+
+  <script src="app.js?v=20270101"></script>
+</body>
+</html>
