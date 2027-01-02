@@ -148,10 +148,11 @@
     .pillar {
       display: flex;
       align-items: center;
-      gap: 12px;
-      border-radius: 18px;
-      padding: 14px;
-      margin-bottom: 11px;
+      gap: 11px;
+      border-radius: 20px;
+      padding: 13px 13px;
+      min-height: 76px;
+      margin-bottom: 10px;
       cursor: pointer;
     }
     .pillar.salud { background: var(--salud-bg); border: 1px solid var(--salud-border); }
@@ -159,23 +160,35 @@
     .pillar.hogar { background: var(--hogar-bg); border: 1px solid var(--hogar-border); }
 
     .pillar-icon {
-      width: 44px;
-      height: 44px;
+      width: 42px;
+      height: 42px;
       border-radius: 12px;
       display: grid;
       place-items: center;
-      font-size: 20px;
       flex-shrink: 0;
       background: rgba(255, 255, 255, 0.14);
     }
     .pillar-body { flex: 1; min-width: 0; }
-    .pillar-title { font-size: 18px; font-weight: 800; }
+    .pillar-title {
+      font-size: 16.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .pillar-sub {
-      font-size: 13.5px;
+      font-size: 12.5px;
       margin-top: 2px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .pillar .pill {
+      padding: 7px 10px;
+      font-size: 12px;
+      border-radius: 12px;
+      flex-shrink: 0;
     }
     .pillar.salud .pillar-sub { color: var(--salud-sub); }
     .pillar.academia .pillar-sub { color: var(--acad-sub); }
@@ -317,7 +330,9 @@
 
     <!-- Los 3 Pilares -->
     <div class="pillar salud" id="pillarSalud">
-      <div class="pillar-icon">💚</div>
+      <div class="pillar-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12.57 12 20l-7.5-7.43A5 5 0 1 1 12 6.01a5 5 0 1 1 7.5 6.56Z"/><path d="M7.5 12H10l1.2-2.2 1.6 4.4L14 12h2.5"/></svg>
+      </div>
       <div class="pillar-body">
         <div class="pillar-title" id="titleSalud">Salud 360</div>
         <div class="pillar-sub" id="subSalud">Garmin · Nutrición · 5 Pilares</div>
@@ -326,7 +341,9 @@
     </div>
 
     <div class="pillar academia" id="pillarAcademia">
-      <div class="pillar-icon">📚</div>
+      <div class="pillar-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6a4 4 0 0 1 4-4h6v18H6a4 4 0 0 0-4 2Z"/><path d="M22 6a4 4 0 0 0-4-4h-6v18h6a4 4 0 0 1 4 2Z"/></svg>
+      </div>
       <div class="pillar-body">
         <div class="pillar-title" id="titleAcademia">Academia 360</div>
         <div class="pillar-sub" id="subAcademia">UNED AEF · MB-820</div>
@@ -335,7 +352,9 @@
     </div>
 
     <div class="pillar hogar" id="pillarHogar">
-      <div class="pillar-icon">🧭</div>
+      <div class="pillar-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8" fill="#f59e0b" stroke="none"/></svg>
+      </div>
       <div class="pillar-body">
         <div class="pillar-title" id="titleHogar">Hogar 360</div>
         <div class="pillar-sub" id="subHogar">Finanzas · Vencimientos</div>
@@ -431,6 +450,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20270102a"></script>
+  <script src="app.js?v=20270102b"></script>
 </body>
 </html>
