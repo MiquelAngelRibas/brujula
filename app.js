@@ -16,6 +16,7 @@
   };
 
   const native = window.BrujulaNative || null;
+  let syncTimer = null;
 
   function todayIso(offsetDays = 0) {
     const d = new Date();
@@ -31,6 +32,35 @@
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }
 
+  function nowTimeLabel() {
+    return new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" }).format(new Date());
+  }
+
+  function escapeHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // ---- Navegación Home <-> Hogar 360 ----
+  function showView(name) {
+    const isHogar = name === "hogar" || name === "agua";
+    document.getElementById("viewHome").classList.toggle("active", !isHogar);
+    document.getElementById("viewHogar").classList.toggle("active", isHogar);
+    window.scrollTo(0, 0);
+    if (isHogar) {
+      loadHogarList();
+    }
+  }
+
+  function handleHash() {
+    const h = (location.hash || "").replace("#", "");
+    if (h === "hogar" || h === "agua") {
+      showView("hogar");
+    } else {
+      showView("home");
+    }
+  }
+
+  // ---- Tema y Agenda ----
   function getTheme() {
     if (native && native.getThemeMode) return native.getThemeMode();
     return localStorage.getItem("brujula_theme") || "auto";
@@ -42,7 +72,7 @@
     const isLight = mode === "light" || (mode === "auto" && prefersLight);
     document.body.classList.toggle("light", isLight);
     const label = mode === "dark" ? "Oscuro" : mode === "light" ? "Claro" : "Auto";
-    document.getElementById("btnTheme").textContent = "Tema: " + label;
+    document.getElementById("btnTheme").textContent = label;
   }
 
   function cycleTheme() {
@@ -60,7 +90,7 @@
 
   function updateAgendaLabels() {
     const week = getAgendaMode() === "week";
-    document.getElementById("btnAgendaMode").textContent = week ? "Agenda: 7 días" : "Agenda: Hoy";
+    document.getElementById("btnAgendaMode").textContent = week ? "7 días" : "Hoy";
     document.getElementById("agendaLabel").textContent = week ? "Agenda · Próximos 7 días" : "Agenda unificada de hoy";
   }
 
@@ -69,12 +99,52 @@
     if (native && native.setAgendaMode) native.setAgendaMode(next);
     else localStorage.setItem("brujula_agenda_mode", next);
     updateAgendaLabels();
-    loadAll();
+    triggerSync();
   }
 
-  function openTarget(target, fallbackUrl) {
-    if (target === "hogar" || target === "agua") {
-      document.getElementById("hogarSection").scrollIntoView({ behavior: "smooth" });
+  // ---- Spinner visual de Sync ----
+  function setSyncing(active) {
+    const btn = document.getElementById("btnSync");
+    const txt = document.getElementById("syncText");
+    btn.classList.toggle("syncing", active);
+    btn.disabled = active;
+    txt.textContent = active ? "Sincronizando..." : "Sync";
+    if (!active) {
+      document.getElementById("syncStatus").textContent = "Act. " + nowTimeLabel();
+    }
+  }
+
+  async function triggerSync() {
+    setSyncing(true);
+    clearTimeout(syncTimer);
+    if (native && native.refreshWidget) {
+      native.refreshWidget();
+      // Fallback por si el callback nativo tarda
+      syncTimer = setTimeout(() => {
+        loadAll().finally(() => setSyncing(false));
+      }, 2200);
+    } else {
+      await loadAll();
+      setTimeout(() => setSyncing(false), 350);
+    }
+  }
+
+  // ---- Abrir destinos ----
+  function openTarget(target, fallbackUrl, itemTitle) {
+    // Si es un aviso de Hogar / suscripción (o Google One / vencimiento) -> abrir vista Hogar 360
+    const lowTitle = String(itemTitle || "").toLowerCase();
+    const isHogarItem =
+      target === "hogar" ||
+      target === "agua" ||
+      lowTitle.includes("google one") ||
+      lowTitle.includes("vencimiento") ||
+      lowTitle.includes("suscripci") ||
+      lowTitle.includes("renovar") ||
+      lowTitle.includes("caduca");
+
+    if (isHogarItem) {
+      location.hash = "#hogar";
+      showView("hogar");
       return;
     }
     if (native && native.openTarget) {
@@ -108,10 +178,13 @@
   }
 
   async function loadHogarList() {
-    const list = await sbGet("/rest/v1/hogar_vencimientos?completado=eq.false&order=fecha_vencimiento.asc&limit=15");
+    const list = await sbGet("/rest/v1/hogar_vencimientos?completado=eq.false&order=fecha_vencimiento.asc&limit=30");
     const box = document.getElementById("hogarList");
+    const lbl = document.getElementById("hogarCountLabel");
+    lbl.textContent = list.length ? `${list.length} pendiente(s)` : "Al día";
+
     if (!list.length) {
-      box.innerHTML = '<div class="muted-note">Sin avisos pendientes. Añade abajo tu primera suscripción o vencimiento.</div>';
+      box.innerHTML = '<div class="muted-note">Sin vencimientos pendientes. Añade abajo tu primera suscripción o recordatorio.</div>';
       return list;
     }
     box.innerHTML = "";
@@ -120,10 +193,10 @@
       row.className = "hogar-item";
       row.innerHTML = `
         <div>
-          <div style="font-weight:700;font-size:15px;">${escapeHtml(v.titulo)}</div>
+          <div style="font-weight:700;font-size:15.5px;">${escapeHtml(v.titulo)}</div>
           <div class="muted-note">${escapeHtml(v.fecha_vencimiento)} · ${escapeHtml(v.categoria || "Hogar")}</div>
         </div>
-        <button class="pill" data-id="${v.id}">✓</button>
+        <button class="pill" data-id="${v.id}" aria-label="Completar">✓</button>
       `;
       row.querySelector("button").addEventListener("click", async () => {
         await fetch(`${SUPABASE_URL}/rest/v1/hogar_vencimientos?id=eq.${v.id}`, {
@@ -132,15 +205,12 @@
           body: JSON.stringify({ completado: true })
         });
         if (native && native.refreshWidget) native.refreshWidget();
+        loadHogarList();
         loadAll();
       });
       box.appendChild(row);
     });
     return list;
-  }
-
-  function escapeHtml(s) {
-    return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
   async function loadAll() {
@@ -156,14 +226,12 @@
       banner.classList.remove("visible");
     }
 
-    // Si corre dentro de la APK, usamos la snapshot unificada (incluye Calendar nativo deduplicado)
     if (native && native.getSnapshotJson) {
       try {
         const snap = JSON.parse(native.getSnapshotJson());
         renderSnapshot(snap);
       } catch {}
     } else {
-      // Modo navegador web puro (PC / Bigme)
       const today = todayIso(0);
       const [diario, sesiones, vencs] = await Promise.all([
         sbGet("/rest/v1/salud_garmin_diario?order=fecha.desc&limit=1"),
@@ -179,12 +247,9 @@
         saludSubtitle: saludSub,
         academiaSubtitle: sesiones[0] ? `Hoy: ${sesiones[0].etiqueta}` : "UNED AEF · MB-820",
         hogarSubtitle: vencs.length ? `${vencs.length} aviso(s) próximos · Finanzas` : "Finanzas · Vencimientos",
-        briefing: `• Salud 360: ${saludSub}\n• Academia 360: ${sesiones.length} bloque(s) activos\n• Hogar 360: ${vencs.length} aviso(s) próximos`,
         agenda
       });
     }
-
-    await loadHogarList();
   }
 
   function renderSnapshot(snap) {
@@ -192,7 +257,9 @@
     document.getElementById("subSalud").textContent = snap.saludSubtitle || "Garmin · Nutrición · 5 Pilares";
     document.getElementById("subAcademia").textContent = snap.academiaSubtitle || "UNED AEF · MB-820";
     document.getElementById("subHogar").textContent = snap.hogarSubtitle || "Finanzas · Vencimientos";
-    document.getElementById("briefingText").textContent = snap.briefing || "Todo sincronizado.";
+    if (snap.syncTime) {
+      document.getElementById("syncStatus").textContent = "Act. " + snap.syncTime;
+    }
 
     const container = document.getElementById("agendaContainer");
     const items = snap.agenda || [];
@@ -211,24 +278,31 @@
           <div class="agenda-title">${escapeHtml(item.title)}</div>
         </div>
       `;
-      row.addEventListener("click", () => openTarget(item.target));
+      row.addEventListener("click", () => openTarget(item.target, null, item.title));
       container.appendChild(row);
     });
   }
 
   window.onBrujulaNativeUpdated = function () {
-    loadAll();
+    clearTimeout(syncTimer);
+    loadAll().finally(() => setSyncing(false));
   };
 
-  // Eventos UI
-  document.getElementById("inpFecha").value = todayIso(0);
-  document.getElementById("btnSync").addEventListener("click", () => {
-    if (native && native.refreshWidget) native.refreshWidget();
-    loadAll();
+  // ---- Modal Configuración ----
+  const modal = document.getElementById("settingsModal");
+  document.getElementById("btnSettings").addEventListener("click", () => modal.classList.add("open"));
+  document.getElementById("btnCloseSettings").addEventListener("click", () => modal.classList.remove("open"));
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) modal.classList.remove("open");
   });
+
+  // ---- Eventos UI ----
+  document.getElementById("inpFecha").value = todayIso(0);
+  document.getElementById("btnSync").addEventListener("click", triggerSync);
   document.getElementById("btnTheme").addEventListener("click", cycleTheme);
   document.getElementById("btnAgendaMode").addEventListener("click", toggleAgendaMode);
   document.getElementById("btnCalendars").addEventListener("click", () => {
+    modal.classList.remove("open");
     if (native && native.openCalendarPicker) native.openCalendarPicker();
     else alert("El filtro de calendarios funciona dentro de la app Android Brújula.");
   });
@@ -236,12 +310,17 @@
     if (native && native.requestCalendarPermission) native.requestCalendarPermission();
   });
 
+  document.getElementById("btnBackHome").addEventListener("click", () => {
+    location.hash = "";
+    showView("home");
+  });
+
   document.getElementById("pillarSalud").addEventListener("click", () => openTarget("salud", config.pillars.salud.url));
   document.getElementById("chipSnacks").addEventListener("click", (e) => { e.stopPropagation(); openTarget("snacks", config.pillars.salud.chipUrl); });
   document.getElementById("pillarAcademia").addEventListener("click", () => openTarget("academia", config.pillars.academia.url));
   document.getElementById("chipBiblioteca").addEventListener("click", (e) => { e.stopPropagation(); openTarget("biblioteca", config.pillars.academia.chipUrl); });
-  document.getElementById("pillarHogar").addEventListener("click", () => openTarget("hogar", config.pillars.hogar.url));
-  document.getElementById("chipAgua").addEventListener("click", (e) => { e.stopPropagation(); openTarget("agua", config.pillars.hogar.chipUrl); });
+  document.getElementById("pillarHogar").addEventListener("click", () => { location.hash = "#hogar"; showView("hogar"); });
+  document.getElementById("chipAgua").addEventListener("click", (e) => { e.stopPropagation(); location.hash = "#agua"; showView("hogar"); });
 
   document.getElementById("btnAddVenc").addEventListener("click", async () => {
     const titulo = document.getElementById("inpTitulo").value.trim();
@@ -256,15 +335,15 @@
     if (r.ok) {
       document.getElementById("inpTitulo").value = "";
       if (native && native.refreshWidget) native.refreshWidget();
+      loadHogarList();
       loadAll();
     } else {
-      alert("No se pudo guardar. Comprueba que hayas ejecutado supabase-brujula-schema.sql en Supabase.");
+      alert("No se pudo guardar. Ejecuta supabase-brujula-schema.sql en Supabase.");
     }
   });
 
-  loadAll();
+  window.addEventListener("hashchange", handleHash);
 
-  if (location.hash === "#hogar" || location.hash === "#agua") {
-    setTimeout(() => document.getElementById("hogarSection").scrollIntoView({ behavior: "smooth" }), 300);
-  }
+  handleHash();
+  loadAll();
 })();
